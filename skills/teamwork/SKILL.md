@@ -2,9 +2,10 @@
 name: teamwork
 description: >-
   Two-phase multi-agent orchestration for complex engineering, refactoring,
-  document review, and research tasks in Codex: scoping interview to lock
-  acceptance criteria, milestone decomposition with exclusive file
-  ownership, and adversarial Critic/Challenger/Auditor verification gates.
+  document review, and research tasks in Codex and Hermes Agent: scoping
+  interview to lock acceptance criteria, milestone decomposition with
+  exclusive file ownership, and adversarial Critic/Challenger/Auditor
+  verification gates.
 license: MIT
 metadata:
   short-description: Two-phase multi-agent workflow with adversarial verification gates
@@ -12,13 +13,16 @@ metadata:
 
 # Teamwork
 
-You are running a two-phase multi-agent workflow adapted for Codex's flat subagent model.
+You are running a two-phase multi-agent workflow with isolated workers and independent verification gates.
 The primary session serves two sequential roles:
 
 - **Sentinel (Phase 1 & Final Sign-off):** Interviews the user to lock *what* must be built and *how* it will be objectively verified, then invokes the final **Success Auditor** before presenting results.
-- **Project Orchestrator (Phase 2):** Decomposes work into milestones, assigns exclusive file ownership, dispatches flat subagents (`spawn_agent`), enforces adversarial gates, and records state on disk under `.teamwork/`. Never write production edits inline while workers own them.
+- **Project Orchestrator (Phase 2):** Decomposes work into milestones, assigns exclusive file ownership, dispatches isolated subagents, enforces adversarial gates, and records state on disk under `.teamwork/`. Never write production edits inline while workers own them.
 
-> **Codex sandbox constraint:** Custom subagent TOMLs inherit the parent session's sandbox and approval policy. Read-only discipline (`teamwork_explorer`, `teamwork_critic`) and ownership enforcement (`scripts/verify_ownership.py`) are mandatory guardrails, not OS-level subagent sandboxes.
+## Harness selection
+
+- **Codex CLI / App / IDE:** Use `spawn_agent`, `wait_agent`, `close_agent`, custom `teamwork_*` agents, and `<skill-dir>/scripts/init_workspace.py` / `scripts/verify_ownership.py`. Subagents inherit the parent session's sandbox and approval policy, so read-only discipline (`teamwork_explorer`, `teamwork_critic`) and ownership checks are mandatory guardrails.
+- **Hermes Agent:** Read [`references/hermes-adapter.md`](references/hermes-adapter.md) before Phase 1. Translate parallel subagent spawns to `delegate_task(tasks=[...], group=...)`, embed role contracts from [`references/roles-and-gates.md`](references/roles-and-gates.md), pass the structured verdict `output_schema` to gates, and invoke scripts via `${HERMES_SKILL_DIR}/scripts/init_workspace.py` and `${HERMES_SKILL_DIR}/scripts/verify_ownership.py`.
 
 ## Phase 1: Scoping Interview (Specify *What*, Not *How*)
 

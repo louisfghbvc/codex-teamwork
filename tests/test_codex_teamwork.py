@@ -93,10 +93,45 @@ class SkillAndManifestTests(unittest.TestCase):
         self.assertIn("references/integrity-modes.md", refs)
         self.assertIn("references/artifacts.md", refs)
         self.assertIn("references/roles-and-gates.md", refs)
+        self.assertIn("references/hermes-adapter.md", refs)
         self.assertIn("scripts/init_workspace.py", refs)
         self.assertIn("scripts/verify_ownership.py", refs)
         for rel in refs:
             self.assertTrue((SKILL_DIR / rel).is_file(), f"Missing referenced file: {rel}")
+
+    def test_hermes_adapter_schema_and_frontmatter(self) -> None:
+        adapter_path = SKILL_DIR / "references" / "hermes-adapter.md"
+        adapter_text = adapter_path.read_text(encoding="utf-8")
+        json_match = re.search(r"```json\n(.*?)\n```", adapter_text, re.DOTALL)
+        self.assertIsNotNone(json_match, "hermes-adapter.md must include fenced json schema")
+        assert json_match is not None
+
+        schema = json.loads(json_match.group(1))
+        self.assertEqual(schema.get("type"), "object")
+        self.assertEqual(
+            set(schema.get("required", [])),
+            {"verdict", "findings", "verification_commands"},
+        )
+        props = schema["properties"]
+        self.assertEqual(props["verdict"]["enum"], ["PASS", "REVISE", "BLOCKED"])
+        self.assertEqual(props["findings"]["type"], "array")
+        self.assertEqual(props["verification_commands"]["type"], "array")
+
+        skill_text = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
+        hermes_repo = Path.home() / ".hermes" / "hermes-agent"
+        if hermes_repo.is_dir():
+            import sys
+
+            sys.path.insert(0, str(hermes_repo))
+            try:
+                from agent.skill_utils import parse_frontmatter
+
+                fm, body = parse_frontmatter(skill_text)
+            finally:
+                sys.path.pop(0)
+            self.assertEqual(fm.get("name"), "teamwork")
+            self.assertTrue(fm.get("description"))
+            self.assertTrue(body.strip())
 
     def test_openai_yaml_valid(self) -> None:
         yaml_path = SKILL_DIR / "agents" / "openai.yaml"
@@ -429,6 +464,94 @@ class InstallerTests(unittest.TestCase):
             self.assertFalse((project_dir / ".agents" / "skills" / "teamwork").is_symlink())
             for filename in EXPECTED_AGENT_FILES:
                 self.assertFalse((project_dir / ".codex" / "agents" / filename).is_symlink())
+
+    def test_hermes_only_combined_and_project_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = Path(tmp) / "home"
+            skills_dir = fake_home / ".agents" / "skills"
+            agents_dir = fake_home / ".codex" / "agents"
+            hermes_home = fake_home / ".hermes"
+            hermes_skills = hermes_home / "skills"
+            (hermes_skills / "other-hermes-skill").mkdir(parents=True)
+            (hermes_skills / "other-hermes-skill" / "SKILL.md").write_text("keep\n", encoding="utf-8")
+
+            env = {
+                **os.environ,
+                "HOME": str(fake_home),
+                "AGENTS_SKILLS_DIR": str(skills_dir),
+                "CODEX_HOME": str(fake_home / ".codex"),
+                "HERMES_HOME": str(hermes_home),
+            }
+
+            bad_combo = subprocess.run(
+                [str(INSTALL_SH), "--hermes-only", "--skill-only"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad_combo.returncode, 0)
+
+            res_hermes_only = subprocess.run(
+                [str(INSTALL_SH), "--hermes-only", "--link"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_hermes_only.returncode, 0, res_hermes_only.stdout + res_hermes_only.stderr)
+            self.assertTrue((hermes_skills / "teamwork").is_symlink())
+            self.assertEqual((hermes_skills / "teamwork").resolve(), SKILL_DIR.resolve())
+            self.assertFalse((skills_dir / "teamwork").exists())
+            self.assertFalse(agents_dir.exists())
+
+            res_both = subprocess.run(
+                [str(INSTALL_SH), "--hermes", "--force"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_both.returncode, 0, res_both.stdout + res_both.stderr)
+            self.assertTrue((skills_dir / "teamwork" / "SKILL.md").is_file())
+            self.assertTrue((hermes_skills / "teamwork" / "SKILL.md").is_file())
+            self.assertFalse((hermes_skills / "teamwork").is_symlink())
+            for filename in EXPECTED_AGENT_FILES:
+                self.assertTrue((agents_dir / filename).is_file())
+
+            res_uninst_hermes = subprocess.run(
+                [str(UNINSTALL_SH), "--hermes-only"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_uninst_hermes.returncode, 0, res_uninst_hermes.stdout + res_uninst_hermes.stderr)
+            self.assertFalse((hermes_skills / "teamwork").exists())
+            self.assertTrue((hermes_skills / "other-hermes-skill" / "SKILL.md").is_file())
+            self.assertTrue((skills_dir / "teamwork" / "SKILL.md").is_file())
+
+            project_dir = Path(tmp) / "proj"
+            project_dir.mkdir()
+            res_proj = subprocess.run(
+                [str(INSTALL_SH), "--scope", "project", "--target", str(project_dir), "--hermes", "--link"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_proj.returncode, 0, res_proj.stdout + res_proj.stderr)
+            self.assertTrue((project_dir / ".hermes" / "skills" / "teamwork").is_symlink())
+            self.assertTrue((project_dir / ".agents" / "skills" / "teamwork").is_symlink())
+
+            res_proj_uninst = subprocess.run(
+                [str(UNINSTALL_SH), "--scope", "project", "--target", str(project_dir), "--hermes"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_proj_uninst.returncode, 0, res_proj_uninst.stdout + res_proj_uninst.stderr)
+            self.assertFalse((project_dir / ".hermes" / "skills" / "teamwork").is_symlink())
+            self.assertFalse((project_dir / ".agents" / "skills" / "teamwork").is_symlink())
 
 
 if __name__ == "__main__":
