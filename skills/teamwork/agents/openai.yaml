@@ -1,0 +1,8 @@
+interface:
+  display_name: "Teamwork"
+  short_description: "Two-phase multi-agent workflow with adversarial audit gates"
+  brand_color: "#2563EB"
+  default_prompt: "Use $teamwork to scope and execute this multi-step task with independent critic, challenger, and auditor gates."
+
+policy:
+  allow_implicit_invocation: false
