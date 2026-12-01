@@ -65,13 +65,14 @@ Pass this JSON Schema as `output_schema` on `Critic`, `Challenger`, `Auditor`, a
 
 ## Model routing with `advanced-delegation`
 
-When `delegate_task` exposes an `option` enum from `delegation.backend: model_map`, select each task's `option` name rather than embedding raw provider or model identifiers:
+When `delegate_task` exposes an `option` enum from `delegation.backend: model_map`, select each task's `option` name rather than embedding raw provider or model identifiers (if a named tier is absent, fall back cleanly to the closest cheapest or strongest route in your `option` enum):
 
-- **Explorer:** pick the cheapest/fast route (for example `balanced`).
-- **Worker, Challenger, and per-milestone Auditor:** pick the cost-efficient execution route (`balanced` or `deep`).
-- **Critic and final Success Auditor:** pick the strongest review route (`terra` if configured, otherwise `deep`).
+- **Explorer:** pick the cheapest fast route (`fast`, e.g. `gpt-6-luna` at `low`).
+- **Scoped Worker and per-milestone Auditor:** pick the standard execution route (`standard`, e.g. `gpt-6-luna` at `high`).
+- **Complex Worker and Challenger:** pick the deeper integration route (`deep`, e.g. `gpt-6.1-terra` at `medium`).
+- **Critic and final Success Auditor:** pick the strongest cross-model review route (`strong`, e.g. `gpt-6.1-sol` at `high`).
 
-Optional `~/.hermes/config.yaml` snippet to pair Luna executors with cross-model Terra review (ordered cheapest to strongest in `options`):
+Recommended `~/.hermes/config.yaml` 4-tier monotonic ladder (ordered cheapest to strongest in `options`):
 
 ```yaml
 delegation:
@@ -79,20 +80,25 @@ delegation:
   backends:
     model_map:
       options:
-        - name: balanced
-          description: Fast lookups, recon, and bounded coding tracks.
+        - name: fast
+          description: Read-only repo recon, call-chain tracing, summaries, and formatting (Explorer).
+          provider: openai-codex
+          model: gpt-6-luna
+          reasoning_effort: low
+        - name: standard
+          description: Scoped single-module implementation, unit tests, and routine empirical checks (Worker, Auditor).
           provider: openai-codex
           model: gpt-6-luna
           reasoning_effort: high
         - name: deep
-          description: Complex implementation, stress-testing, and empirical audits.
-          provider: openai-codex
-          model: gpt-6-luna
-          reasoning_effort: max
-        - name: terra
-          description: Cross-model independent code review and final Success Audit.
+          description: Multi-file edits, UI/docs integration, and adversarial stress testing (complex Worker, Challenger).
           provider: openai-codex
           model: gpt-6.1-terra
           reasoning_effort: medium
-      default: deep
+        - name: strong
+          description: Complex debugging, architecture decisions, cross-model code review, and final verification (Critic, Success Auditor).
+          provider: openai-codex
+          model: gpt-6.1-sol
+          reasoning_effort: high
+      default: standard
 ```

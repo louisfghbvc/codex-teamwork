@@ -83,7 +83,7 @@ default_subagent_reasoning_effort = "medium"
 
 Hermes does not read `~/.codex/agents/*.toml`. When `teamwork` runs in Hermes, it loads [`hermes-adapter.md`](skills/teamwork/references/hermes-adapter.md) and dispatches subagents with `delegate_task(tasks=[...], group=...)` plus the structured gate verdict `output_schema`.
 
-If you use `advanced-delegation` in `model_map` mode to keep executors on Luna while running cross-model `Critic` and `Success Auditor` reviews on Terra, add a `terra` route to `delegation.backends.model_map.options` (see [`hermes-adapter.md`](skills/teamwork/references/hermes-adapter.md) for the full snippet).
+If you use `advanced-delegation` in `model_map` mode, configure the 4-tier monotonic ladder (`fast` on Luna `low` -> `standard` on Luna `high` -> `deep` on Terra `medium` -> `strong` on Sol `high`, with `default: standard`) so routine execution stays cheap while `Challenger`, `Critic`, and `Success Auditor` scale cleanly with cross-model review (see [`hermes-adapter.md`](skills/teamwork/references/hermes-adapter.md) for the full snippet).
 
 ## Usage examples
 
@@ -120,11 +120,11 @@ Phase 1 pauses for your approval of `.teamwork/REQUEST.md` before Phase 2 modifi
 | --- | --- | --- | --- |
 | **Sentinel** | Main session | Main session | Phase 1 scoping interview (`REQUEST.md`), final sign-off via `Success Auditor` |
 | **Project Orchestrator** | Main session | Main session | Milestone planning (`PLAN.md`), exclusive file ownership, wave dispatch, `PROGRESS.md` logging |
-| **Explorer** | `teamwork_explorer` | `delegate_task` (`option: balanced`) | Read-only codebase reconnaissance, call-chain tracing, test discovery |
-| **Worker** | `teamwork_worker` | `delegate_task` (`option: balanced` or `deep`) | Scoped edits strictly inside assigned paths + unit tests + `.teamwork/scratch/<track>/` |
-| **Critic** | `teamwork_critic` | `delegate_task` (`option: terra` or `deep`) | Clean-context defect-first code/document review (`VERDICT` + `[P0]` to `[P3]`) |
+| **Explorer** | `teamwork_explorer` | `delegate_task` (`option: fast`) | Read-only codebase reconnaissance, call-chain tracing, test discovery |
+| **Worker** | `teamwork_worker` | `delegate_task` (`option: standard` or `deep`) | Scoped edits strictly inside assigned paths + unit tests + `.teamwork/scratch/<track>/` |
+| **Critic** | `teamwork_critic` | `delegate_task` (`option: strong`) | Clean-context defect-first code/document review (`VERDICT` + `[P0]` to `[P3]`) |
 | **Challenger** | `teamwork_challenger` | `delegate_task` (`option: deep`) | Adversarial stress-testing and reproducers inside `.teamwork/scratch/challenger/` |
-| **Auditor / Success Auditor** | `teamwork_auditor` | `delegate_task` (`option: deep` / `terra`) | Empirical command verification, `verify_ownership.py` checks, Integrity Mode enforcement |
+| **Auditor / Success Auditor** | `teamwork_auditor` | `delegate_task` (`option: standard` / `strong`) | Empirical command verification, `verify_ownership.py` checks, Integrity Mode enforcement |
 
 ## Integrity modes
 
